@@ -28,24 +28,31 @@ These come from Apple's visionOS spatial design guidance, Meta's hand-tracking U
 
 ## 2. Visual style
 
-**Theme name:** "Soft light." Solid light panels with dark ink, and pastel fills for highlights.
+**Theme name:** "Soft pastel." Solid pastel panels with dark ink; every surface has a colour, none is white (Nov 23 review).
+
+Mixed reality rules behind the palette:
+- **No white surfaces.** In passthrough a near-white panel is the brightest thing in view: it glares, blooms on the display and pulls the eye away from the room the app is about. Surfaces sit at 65–80% luminance instead.
+- **Solid, never see-through,** so text reads the same over a bright window or a dark couch.
+- **Contrast for reading at a distance:** ink is at least 9.7:1 on every surface, muted ink at least 5:1, accent text at least 4.5:1.
+- **One hue per role,** used everywhere: lavender for surfaces and buttons, mint for selected, peach for the one main action, sky for information, butter for hints, rose for mistakes. The words always change too, so colour never carries meaning alone.
+- **Room to breathe:** text never touches the edge of its shape. Padding grows with text size (half an em at the sides, a quarter above and below on labels and pills; about a quarter of the height at the sides and a sixth above and below on buttons), so large, distant labels are not cramped.
 
 Each surface is one solid background panel. We tried neumorphism (a highlight and a shadow layer behind each surface), but in passthrough the extra layers read as stray grey outlines rather than depth, so they were removed. Text is always dark ink on a solid light or pastel surface, and every state changes the words or the fill.
 
 ### Colors (define once as tokens in a single `WordWorldTheme` ScriptableObject)
 | Token | Hex | Use |
 |---|---|---|
-| `Card` | `#EEF1F6`, solid | Label and window surfaces. Must be solid: on Swan, text over a see-through background renders as dark blocks. |
-| `Button` | `#D3DBE7`, solid | Unselected buttons. Darker than `Card` so every button shows its edges on a card. |
-| `Ink` | `#1F2633` | All text, including on pastels |
-| `InkMuted` | `#4A5568` | Secondary text (meaning, captions). Still 7:1 on `Card`. |
-| `Accent` | `#1E6E58` (deep teal) | Pinyin text, big numbers, progress fills |
-| `AccentSoft` | `#CDEFE0` (mint) | Selected options, "Recognizing" pill |
-| `Primary` | `#DCD3FA` (lavender) | The one main action on a card (Journey, Start, Play again) |
-| `Info` | `#C9E3FA` (sky) | Progress and timer tracks |
-| `Correct` | `#86D9B6` | Quiz correct ring |
-| `Hint` | `#FFCFAE` (peach) | Hint glow, "having trouble" pill |
-| `Wrong` | `#F6C1CA` (rose) | Exit confirm, wrong answers (briefly) |
+| `Card` | `#E9E4F7` (pastel lavender), solid | Label and window surfaces. Must be solid: on Swan, text over a see-through background renders as dark blocks. |
+| `Button` | `#D8D0F2` (deeper lavender), solid | Unselected buttons. Darker than `Card` so every button shows its edges on a card. |
+| `Ink` | `#1F2633` | All text, including on pastels (9.7:1 or better on every surface) |
+| `InkMuted` | `#465066` | Secondary text (meaning, captions). At least 5:1 on every surface. |
+| `Accent` | `#185E4A` (deep teal) | Pinyin text, big numbers, progress fills, hover rings |
+| `AccentSoft` | `#C9EEDC` (mint) | Selected options, "Recognizing" pill |
+| `Primary` | `#FFD9C6` (peach) | The one main action on a card (Journey, Start, Play again) |
+| `Info` | `#CCE3FA` (sky) | Progress and timer tracks |
+| `Correct` | `#92DEBE` | Quiz correct ring |
+| `Hint` | `#FFE7A8` (butter) | Hint glow, "having trouble" pill |
+| `Wrong` | `#F8C8D2` (rose) | Exit confirm, wrong answers (briefly) |
 
 Gender color coding (optional, toggle in Settings, off by default): masculine `#3A6EA5`, feminine `#B0436E`, neuter `#6B7F3A`. Applied only to the article text, never the whole label.
 
@@ -56,8 +63,8 @@ Gender color coding (optional, toggle in Settings, off by default): masculine `#
 
 ### Shape and depth
 - Rounded corners: 16 mm radius on windows, 10 mm on labels and buttons.
-- Windows and cards have a solid 3 mm rim so they stand out from a busy room (V3 review). The rim runs from light blue-grey (`PanelRimTop`) on the upper half to a darker slate (`PanelRimBottom`) on the lower half, a white 1.5 mm line runs just inside the top edge, and a soft shadow sits 6 mm below and behind. Together they give a slight top-to-bottom gradient and depth. The face itself stays one solid colour, because text over a non-solid background renders as blocks on Swan. Labels and buttons have no rim.
-- Selected options fill with mint; the main action on a card fills with lavender.
+- Windows and cards have a solid 3 mm rim so they stand out from a busy room (V3 review). The rim runs from light lilac (`PanelRimTop`) on the upper half to a deeper violet-grey (`PanelRimBottom`) on the lower half, a lilac-white 1.5 mm line runs just inside the top edge, and a soft shadow sits 6 mm below and behind. Together they give a slight top-to-bottom gradient and depth. The face itself stays one solid colour, because text over a non-solid background renders as blocks on Swan. Labels and buttons have no rim.
+- Selected options fill with mint; the main action on a card fills with peach.
 - No glow on resting elements. Glow is reserved for feedback (found, hint).
 
 ---
@@ -76,7 +83,7 @@ Gender color coding (optional, toggle in Settings, off by default): masculine `#
 - Card floats **15 cm above** the hit point on the object, with a thin leader line down to a small dot on the object's surface.
 - Always **billboarded** to face the user (rotate on Y only, so text never tilts).
 - **Size:** main text height ≈ 1.2° of visual angle (about 2 cm at 1 m, 6 cm at 3 m). Clamp: minimum 1.5 cm, maximum 8 cm.
-- Card padding 8 mm horizontal, 5 mm vertical. Width fits the text. Lines are sized at 1.36 em (Noto Sans' ascender to descender); at 1.2 em two-line sentences lost the bottoms of their descenders (Nov 19 review).
+- Card padding half an em at the sides and a quarter above and below (at least 8 × 5 mm), so it grows with the text; words are drawn at 90% of their legibility size and the difference goes to padding. Width fits the text. Lines are sized at 1.36 em (Noto Sans' ascender to descender); at 1.2 em two-line sentences lost the bottoms of their descenders (Nov 19 review).
 - The meaning line sits flush under the word, never overlapping it; the backing panel behind both fills the rounded corners at the seam.
 
 ### What the label shows
@@ -129,7 +136,7 @@ Opens 60 cm from the user on the line to the object (in front of it, within poke
 - **English (Chinese interface):** meaning in Chinese, all row titles in Chinese.
 - **Means:** what the example sentence says, in the learner's own language (`sentenceMeaning` in the vocabulary sheet; Nov 19 review: the example alone could not be understood). The card is 36 × 28 cm to fit it.
 - **Listen** plays the label's own line (word, phrase or sentence at the reading level; Mandarin: the word) from the object. **Hear example** plays the example sentence. Both only appear if audio is on and a clip exists, and only ever play on a tap.
-- **Say it** (lavender) opens the Say It card for this word (section 5.5). It only appears where speech can be checked for the word.
+- **Say it** (peach) opens the Say It card for this word (section 5.5). It only appears where speech can be checked for the word.
 - **Save** adds the word to the Word Bank (words are also auto-collected on first tap).
 - **Wrong object? Hide it** (was "Not right?", which did not say what it did, Nov 23 review) hides that label for the session; the dock's pill confirms "Label hidden for this session" for 4 s. Nothing else is logged.
 - Closes on ✕, tapping elsewhere, or after 20 s without interaction.
@@ -146,7 +153,7 @@ Separate windows through the spatial adapter, but **only one is open at a time**
 │          Word World          │      │ ‹ Back      Practice         │
 │      Spanish · Level 2       │      │ ┌──────────────────────────┐ │
 │ ┌──────────────────────────┐ │      │ │ Explore                  │ │
-│ │ Journey      (lavender)  │ │      │ │ Read the labels around you│ │
+│ │ Journey      (peach)     │ │      │ │ Read the labels around you│ │
 │ │ Level up step by step    │ │      │ └──────────────────────────┘ │
 │ └──────────────────────────┘ │      │ ┌ Find It ─────────────────┐ │
 │ ┌──────────────────────────┐ │ ───► │ │ Touch the object a word… │ │
@@ -196,7 +203,7 @@ Details in `docs/audio-plan.md`.
 - What to say is always written on the card: the label's line at the reading level (word, phrase or sentence). Mandarin always says the measure-word phrase.
 - **Listen** plays it first if the learner wants. **Speak** is the only way the microphone opens; it reads **Listening… tap when done**, then **Checking…**. Listening also stops after 1 s of quiet.
 - The feedback line always says what happened in words; the chip colours are a second signal, never the only one.
-- Unlimited tries, no penalty. **Next** turns lavender once the word has been said correctly.
+- Unlimited tries, no penalty. **Next** turns peach once the word has been said correctly.
 - The round summary shows one chip per word (mint said correctly, rose not yet), "To practise: …", and a one-line honest note: Say It checks the words it hears, not every sound.
 - First use in a language shows **Getting ready…** while the speech model is unpacked in the background.
 
@@ -233,7 +240,7 @@ Details in `docs/audio-plan.md`.
 
 0. **Title** (about 7 s): black, then the room fades in, then a card with the name and the purpose, "Learn another language by seeing the names of objects around you.", in the headset's system language (Chinese if the system is Chinese, otherwise English). A soft ripple as the name appears.
 1–2. **Two questions, one at a time, in one window with a breadcrumb** across the top: **1 You speak › 2 Learn › 3 Start**. The current step is mint, finished steps can be tapped to go back, and later steps are greyed. The V3 review showed why: with a single "What do you want to learn?" list, a tester tapped English meaning "I speak English".
-   1. **"What language do you speak?"** in the headset's system language, with that language already selected, marked and listed first (Nov 23 review): **English (System)** / **Chinese**, or **英文** / **中文（系统）**. One tap confirms it. Until Nov 19 the question was shown in both languages at once, which was distracting.
+   1. **"What language do you speak?"** in the headset's system language, with that language already selected, marked and listed first (Nov 23 review): **English (System)** / **Chinese**, or **英文** / **中文（系统）**. It is a dropdown (Nov 24 review): only the selected language shows, with a ▼ arrow button beside it; the arrow opens the list underneath (it then reads ▲ and turns mint) and closes it again. One tap on the language confirms it; picking another language from the open list chooses that one. Until Nov 19 the question was shown in both languages at once, which was distracting.
    2. **"What do you want to learn?"** in the language just chosen, listing all five languages by their name in that language. The language they speak is greyed out and can't be chosen; so are Spanish, French and German for Chinese speakers, since meanings and grammar notes exist in Chinese only for the English path. The choice sets both the target and the interface language.
 3. **Start:** "Look around your room. Objects you can learn will get labels." **Got it** starts scanning.
 3. **Scanning hint:** while no objects are confirmed, a small floating line gives a concrete task: "Look at a chair, a cup or a book near you." Disappears when the first label appears.
@@ -276,7 +283,7 @@ Plays on **every launch**, right after the language questions on the first one (
 
 - **Dock:** to the left of the windows (40 cm left, 20 cm below the eyes, 85 cm away, clear of every window, the quiz prompt and the scanning hint), the recognition pill with **Home** and **Move** side by side 3 cm under it. **Move** makes the dock follow the centre of the view ("Turn to where you want this, then tap it", Move becomes **Done**); tapping any part of it places it there. The spot is kept relative to the way the learner faces (within 34° of straight ahead, from waist to just above eye height) and saved, so re-centring brings it back to the same place. Move is locked during the tour. The dock always turns to face the learner's eyes (eased, like a label), so it stays readable from any position; a turn that would make it cross an open window or card (as seen from the eyes, which also rules out cutting through one) is held back and the dock slides clear first. It sat directly under the windows until the Nov 7 recording showed low-hand rays pausing recognition three times.
 - **Recognition pill:** "● Recognizing objects" on mint. Tapping it pauses recognition ("Paused" on the plain surface). This doubles as the privacy indicator.
-- **Microphone:** while Say It is listening the pill reads "● Microphone on" on lavender; tapping it stops listening. The microphone is never on without this.
+- **Microphone:** while Say It is listening the pill reads "● Microphone on" on peach; tapping it stops listening. The microphone is never on without this.
 - **Not enough light / nothing found for 20 s:** "Having trouble seeing. Try turning on a light or moving closer."
 - **Errors** say what happened and what to do. If the detection model will not load, or stops delivering frames for 25 s (on Swan only a headset restart fixes this), the pill reads "Recognition off: tap for help" on peach, **practice objects come on at once** (even mid-tour, so the room is never empty of words), and once the tour is over a card says so plainly once per session: restart the headset; meanwhile the practice objects keep the session going. A refused camera permission gets its own wording. Tapping the pill while recognition is down shows the card again instead of pausing (not during the tour). The pill is a fixed 26 × 6.2 cm; long states wrap onto two lines.
 - **Home from anywhere:** the dock's Home button, or the left controller's X button, closes whatever is open and shows the menu in front of the user.
@@ -309,7 +316,7 @@ Settings → **Practice objects: On** places five 3D models (CC0, Poly Haven: ch
 ## 10. Interaction rules
 
 - Every button works with **poke** (direct touch), **pinch-ray** and **controller trigger**.
-- **Finger ray:** in spatial mode the system targets with eye gaze and draws no hand ray, so the app draws one from each tracked index fingertip, always while the hand is tracked (`FingerRay`, Nov 16 review). It is a thin white line 60 cm long that turns green and ends in a green dot when it lands on something tappable, gives that thing the same hover highlight, and taps it on an index pinch. One pinch is one tap: whichever of the ray, a gaze-pinch or a poke delivers it first wins, and while a ray is on something a gaze-pinch elsewhere is ignored (`ClickGate`).
+- **Finger ray:** in spatial mode the system targets with eye gaze and draws no hand ray, so the app draws one from each tracked index fingertip, always while the hand is tracked (`FingerRay`, Nov 16 review; like Palette Room's hand ray, Nov 24). It aims from an estimated shoulder through the index knuckle, as system hand rays do, which is much steadier than the finger's own direction. Hand joints come from the spatial runtime (`StagePlatform`); the `PxrPlatform` hand calls are not available to a spatial app. It is a thin white line 60 cm long with a small cursor at its end; both turn green when it lands on something tappable, gives that thing the same hover highlight, and taps it on an index pinch. One pinch is one tap: whichever of the ray, a gaze-pinch or a poke delivers it first wins, and while a ray is on something a gaze-pinch elsewhere is ignored (`ClickGate`).
 - **Text stays inside its background.** Native text never wraps by itself, so every runtime string goes through `SetFitted` (or `SpatialButton.SetLabel`): it breaks onto more lines at spaces (between any two characters in Chinese) and shrinks only if the lines still don't fit. Width estimates carry Swan's measured 13% extra width. Each text's box is recorded at build time (`TextBox`).
 - Minimum button size 3 × 3 cm; minimum spacing 1 cm.
 - Hover state on everything interactive; light haptic on controllers for press. Buttons: while gazed at or pointed at, the background leans 40% toward `Accent`, a solid `Accent` ring appears 6 mm around it and the button scales to 108% (`SpatialButton`; the Nov 19 review found the old 28% tint and 6% growth too faint to tell where the gaze was; set button colours through `SpatialButton.Background` so the hover can restore them).

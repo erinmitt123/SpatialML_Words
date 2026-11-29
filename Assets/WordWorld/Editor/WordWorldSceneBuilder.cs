@@ -1077,7 +1077,7 @@ namespace WordWorld.Editor
             UiStrings strings, TrackingManager tracking)
         {
             // Language window: one card, the question and five large buttons.
-            GameObject window = CreateCard(entry.transform, "Language Window", theme, new Vector2(0.42f, 0.66f));
+            GameObject window = CreateCard(entry.transform, "Language Window", theme, new Vector2(0.52f, 0.66f));
             SpatialAdapterNativeText title = CreateChildText(window.transform, "Title", new Vector3(0f, 0.195f, -0.005f),
                 "picker.title", 40, theme.Ink, Color.clear, new Vector2(0.4f, 0.1f), theme.PanelCornerRadius);
             // Resized at runtime, so it needs the sync collider too.
@@ -1102,6 +1102,11 @@ namespace WordWorld.Editor
             }
             SpatialButton start = CreateButton(window.transform, "Start", new Vector3(0f, -0.08f, -0.01f), "start",
                 "intro.got_it", 44, theme, new Vector2(0.2f, 0.07f));
+            // Step 1's dropdown arrow, square, beside the first option. The card is 52 cm wide so the
+            // full-width option, a 3.5 cm gap and the arrow fit with room for the hover ring
+            // (EntryFlow positions both at runtime).
+            SpatialButton more = CreateButton(window.transform, "Language More", new Vector3(0.1875f, 0.1f, -0.01f), "more",
+                "\u25BC", 40, theme, new Vector2(0.075f, 0.075f));
 
             // Scanning hint: one small line.
             var hint = new GameObject("Scanning Hint");
@@ -1119,6 +1124,7 @@ namespace WordWorld.Editor
             SetArray(entry, "m_languageButtons", buttons.ToArray());
             SetArray(entry, "m_crumbs", crumbs.ToArray());
             Set(entry, "m_startButton", start);
+            Set(entry, "m_moreButton", more);
             Set(entry, "m_scanningHint", hint);
             Set(entry, "m_scanningText", hintText);
 

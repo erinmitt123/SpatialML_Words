@@ -21,9 +21,13 @@ namespace WordWorld.Labels
     [AddComponentMenu("Word World/Label View")]
     public sealed class LabelView : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
     {
-        // DESIGN.md: card padding 8 mm horizontal, 5 mm vertical.
-        private const float PadX = 0.008f;
-        private const float PadY = 0.005f;
+        // Card padding grows with the text: half an em at the sides and a quarter above and below,
+        // never less than 8 x 5 mm. A fixed 8 mm looked cramped once labels scale up with distance
+        // (Nov 23 review: text on cards needed space around it on all sides).
+        private const float PadXEms = 0.5f, PadYEms = 0.25f, MinPadX = 0.008f, MinPadY = 0.005f;
+        // Words are drawn this much smaller than their legibility size, with the space going to the
+        // padding, so the card stays about as big as before but the text breathes.
+        private const float TextScale = 0.9f;
         private const float RubyScale = 0.55f;
         private const float GlossScale = 0.6f;
         private const float LeaderWidth = 0.001f;
@@ -159,6 +163,7 @@ namespace WordWorld.Labels
 
         public void SetPoints(int points)
         {
+            points = Mathf.Max(1, Mathf.RoundToInt(points * TextScale));
             if (points == m_points) return;
             m_points = points;
             if (m_text != null) m_text.TextSize = TextFit.ToNative(points);
@@ -257,10 +262,10 @@ namespace WordWorld.Labels
 
         private static Color Fade(Color c, float a) => new Color(c.r, c.g, c.b, c.a * a);
 
-        // Blends toward white (the card) by 1 - strength, with the given alpha.
-        private static Color Dim(Color c, float strength, float alpha)
+        // Blends toward the card colour by 1 - strength, with the given alpha.
+        private Color Dim(Color c, float strength, float alpha)
         {
-            Color mixed = Color.Lerp(Color.white, c, strength);
+            Color mixed = Color.Lerp(m_theme != null ? m_theme.Card : Color.white, c, strength);
             mixed.a = c.a * alpha;
             return mixed;
         }
@@ -273,7 +278,8 @@ namespace WordWorld.Labels
             float ems = TextFit.WidestLineEms(m_pick ? m_pickText : CurrentText, out int lines);
             ems = Mathf.Max(m_pick ? 0f : m_cardEms, ems, 1f);
             float metresPerEm = m_points * TextFit.MetresPerPoint;
-            float mainHeight = lines * metresPerEm * LineHeight + 2f * PadY;
+            float padX = Mathf.Max(MinPadX, metresPerEm * PadXEms), padY = Mathf.Max(MinPadY, metresPerEm * PadYEms);
+            float mainHeight = lines * metresPerEm * LineHeight + 2f * padY;
             float width = ems * metresPerEm;
 
             // The meaning sits under the word, inside the same card.
@@ -282,10 +288,10 @@ namespace WordWorld.Labels
             {
                 float glossEm = metresPerEm * GlossScale;
                 float glossWidth = TextFit.WidestLineEms(glossText, out int glossLines) * glossEm;
-                m_glossHeight = glossLines * glossEm * LineHeight + PadY;
+                m_glossHeight = glossLines * glossEm * LineHeight + padY;
                 width = Mathf.Max(width, glossWidth);
             }
-            m_card = new Vector2(width + 2f * PadX, mainHeight + m_glossHeight);
+            m_card = new Vector2(width + 2f * padX, mainHeight + m_glossHeight);
             // DESIGN.md section 10: a button is at least 3 x 3 cm, even on a far or short label.
             if (m_pick)
             {
@@ -329,7 +335,7 @@ namespace WordWorld.Labels
             {
                 float rubyEm = metresPerEm * RubyScale;
                 m_rubyHeight = rubyEm * 1.4f;
-                m_ruby.BackgroundSize = new Vector2(TextFit.WidestLineEms(m_rubyText, out _) * rubyEm + 2f * PadX, m_rubyHeight);
+                m_ruby.BackgroundSize = new Vector2(TextFit.WidestLineEms(m_rubyText, out _) * rubyEm + 2f * padX, m_rubyHeight);
                 m_ruby.transform.localPosition = new Vector3(0f, (mainHeight + m_rubyHeight) * 0.5f, 0f);
             }
             LayoutLeader();

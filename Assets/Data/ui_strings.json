@@ -60,7 +60,7 @@
 
     { "key": "sayit.title", "en": "Say it", "zh": "说一说" },
     { "key": "sayit.progress", "en": "{0} / {1}", "zh": "{0} / {1}" },
-    { "key": "sayit.instruction", "en": "Read it out loud, then tap Speak.", "zh": "大声读出来，然后点“说”。" },
+    { "key": "sayit.instruction", "en": "Tap Listen to hear it, then tap Speak and say it.", "zh": "先点“听”听一遍，再点“说”读出来。" },
     { "key": "sayit.speak", "en": "Speak", "zh": "说" },
     { "key": "sayit.listening", "en": "Listening… tap when done", "zh": "正在听……说完请点" },
     { "key": "sayit.checking", "en": "Checking…", "zh": "检查中……" },

@@ -52,6 +52,8 @@ namespace WordWorld.UI
         [Tooltip("The breadcrumb: one chip per step; finished steps can be tapped to go back.")]
         [SerializeField] private SpatialButton[] m_crumbs = System.Array.Empty<SpatialButton>();
         [SerializeField] private SpatialButton m_startButton;
+        [Tooltip("Step 1's dropdown arrow: opens and closes the list of other languages.")]
+        [SerializeField] private SpatialButton m_moreButton;
         [SerializeField] private float m_optionsTop = 0.1f;
         [SerializeField] private float m_optionsStep = 0.095f;
 
@@ -88,6 +90,13 @@ namespace WordWorld.UI
         // The language the learner speaks (step 1): the interface language. Starts as the
         // headset's language, so the first question is already answered for most learners.
         private string m_speak = "en";
+        // Step 1 is a dropdown (Nov 24 review): only the current choice shows until the arrow is tapped.
+        private bool m_speakOpen;
+        // The buttons' authored size, kept on step 1 too; the arrow sits beside them.
+        private Vector2 m_optionSize;
+        // Hovering scales a button 1.08x and adds a 6 mm ring, so a hovered 34 cm option reaches
+        // about 2 cm past its edge. 3.5 cm keeps the ring clear of the arrow.
+        private const float ArrowGap = 0.035f;
 
         private void Awake()
         {
@@ -98,6 +107,8 @@ namespace WordWorld.UI
             SetActive(m_titleCard, false);
             SetActive(m_showcase, false);
             foreach (SpatialButton button in m_languageButtons) button.Clicked += OnLanguageClicked;
+            if (m_languageButtons.Length > 0) m_optionSize = m_languageButtons[0].Size;
+            if (m_moreButton != null) m_moreButton.Clicked += OnMoreClicked;
             foreach (SpatialButton crumb in m_crumbs) crumb.Clicked += OnCrumbClicked;
             if (m_startButton != null) m_startButton.Clicked += OnIntroDone;
         }
@@ -158,6 +169,7 @@ namespace WordWorld.UI
         private void ShowLanguageWindow()
         {
             m_speak = m_settings.HasLanguage ? m_settings.InterfaceLanguage : LearnerSettings.SystemLanguage;
+            m_speakOpen = false;
             PlaceInFront(m_languageWindow, m_windowOffset);
             m_languageWindow.SetActive(true);
             Sfx.Appear(m_languageWindow.transform.position);
@@ -167,6 +179,7 @@ namespace WordWorld.UI
         private void ShowStep(Step step)
         {
             m_step = step;
+            if (step != Step.Speak) m_speakOpen = false;
             int current = StepIndex(step);
             // One language at a time (Nov 19 review: English and Chinese side by side was
             // distracting). Step 1 is asked in the headset's language, which is also pre-selected.
@@ -201,14 +214,36 @@ namespace WordWorld.UI
                 : step == Step.Learn ? LearnerSettings.TargetLanguages
                 : System.Array.Empty<string>();
             string[] teachable = m_speak == "zh" ? s_forChinese : s_forEnglish;
+            // Step 1 is a dropdown: the chosen language with an arrow beside it, the others listed
+            // under it only once the arrow is tapped. The options narrow to leave room for the arrow.
+            // The option keeps its full width and the row (option, gap, arrow) is centred; the card
+            // is wide enough for it (Nov 29 review: the hovered option's ring ran into the arrow).
+            bool dropdown = step == Step.Speak && m_moreButton != null;
+            float arrowWidth = m_moreButton != null ? m_moreButton.Size.x : 0f;
+            Vector2 optionSize = m_optionSize;
+            float rowWidth = m_optionSize.x + ArrowGap + arrowWidth;
+            float optionX = dropdown ? (m_optionSize.x - rowWidth) * 0.5f : 0f;
+            if (m_moreButton != null)
+            {
+                m_moreButton.gameObject.SetActive(dropdown);
+                if (dropdown)
+                {
+                    Vector3 a = m_moreButton.transform.localPosition;
+                    m_moreButton.transform.localPosition = new Vector3((rowWidth - arrowWidth) * 0.5f, m_optionsTop, a.z);
+                    m_moreButton.SetLabel(m_speakOpen ? "\u25B2" : "\u25BC");
+                    m_moreButton.Text.TextColor = m_theme.Ink;
+                    m_moreButton.Background = m_speakOpen ? m_theme.AccentSoft : m_theme.Button;
+                }
+            }
             foreach (SpatialButton button in m_languageButtons)
             {
-                int slot = SlotOf(step, button.Value, options);
-                bool visible = slot >= 0;
+                int slot = SlotOf(step, button.Value, options, m_speak);
+                bool visible = slot >= 0 && (!dropdown || slot == 0 || m_speakOpen);
                 button.gameObject.SetActive(visible);
                 if (!visible) continue;
+                if (m_optionSize.x > 0f) button.Resize(optionSize);
                 Vector3 p = button.transform.localPosition;
-                button.transform.localPosition = new Vector3(p.x, m_optionsTop - slot * m_optionsStep, p.z);
+                button.transform.localPosition = new Vector3(optionX, m_optionsTop - slot * m_optionsStep, p.z);
                 // Every language is named in the language on screen; the headset's own language
                 // is marked "(System)" on the first question.
                 button.SetLabel(step == Step.Speak ? SpokenName(button.Value, ui) : m_strings.Get($"lang.{button.Value}", ui));
@@ -234,16 +269,23 @@ namespace WordWorld.UI
         private const float TitlePoints = 60f;
         private static readonly Vector2 TitleBox = new Vector2(0.4f, 0.1f);
 
-        // Where an option goes in the list, or -1 if it is not offered. Step 1 puts the headset's
-        // own language first (Nov 23 review: the likely answer should be the top option).
-        private static int SlotOf(Step step, string code, string[] options)
+        // Where an option goes in the list, or -1 if it is not offered. Step 1 puts the current
+        // choice first, which on a first run is the headset's own language (Nov 23 review: the
+        // likely answer should be the top option); it is the dropdown's closed value.
+        private static int SlotOf(Step step, string code, string[] options, string chosen)
         {
             int index = System.Array.IndexOf(options, code);
             if (index < 0 || step != Step.Speak) return index;
-            string system = LearnerSettings.SystemLanguage;
-            if (code == system) return 0;
-            int systemIndex = System.Array.IndexOf(options, system);
-            return systemIndex >= 0 && index < systemIndex ? index + 1 : index;
+            if (code == chosen) return 0;
+            int chosenIndex = System.Array.IndexOf(options, chosen);
+            return chosenIndex >= 0 && index < chosenIndex ? index + 1 : index;
+        }
+
+        private void OnMoreClicked(SpatialButton button)
+        {
+            if (m_step != Step.Speak) return;
+            m_speakOpen = !m_speakOpen;
+            ShowStep(Step.Speak);
         }
 
         // "English (System)" for the headset's language, plain "Chinese" otherwise.

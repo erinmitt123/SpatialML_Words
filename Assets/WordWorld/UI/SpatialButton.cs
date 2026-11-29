@@ -89,6 +89,25 @@ namespace WordWorld.UI
         /// <summary>True while looked at or pointed at.</summary>
         public bool Hovered => m_hovered;
 
+        /// <summary>Background size in metres.</summary>
+        public Vector2 Size => m_size;
+
+        // The hover ring is 6 mm wider than the button on every side (scene builder).
+        private const float RingMargin = 0.012f;
+
+        /// <summary>
+        /// Changes the button's size: background, hover ring and tap area. Call SetLabel afterwards
+        /// so the label is fitted to the new size.
+        /// </summary>
+        public void Resize(Vector2 size)
+        {
+            if (m_size == size) return;
+            m_size = size;
+            if (m_text != null) m_text.BackgroundSize = size;
+            if (m_ring != null) m_ring.BackgroundSize = size + new Vector2(RingMargin, RingMargin);
+            if (TryGetComponent(out BoxCollider box)) box.size = new Vector3(size.x, size.y, box.size.z);
+        }
+
         private void Awake()
         {
             m_restScale = transform.localScale;
@@ -153,8 +172,9 @@ namespace WordWorld.UI
                 m_text.Text = value;
                 return;
             }
-            // Wraps onto a second line when the button is tall enough, otherwise shrinks.
-            m_text.Text = TextFit.Wrap(value, m_points, m_size, out float points);
+            // Wraps onto a second line when the button is tall enough, otherwise shrinks, always
+            // keeping clear space on every side of the text.
+            m_text.Text = TextFit.Wrap(value, m_points, m_size, TextFit.ShapePadding(m_size), out float points);
             m_text.TextSize = TextFit.ToNative(points);
             m_text.BackgroundSize = m_size;
             if (points < m_points * TextFit.MinShrink && !m_warnedSmall)

@@ -154,15 +154,23 @@ namespace WordWorld.Editor
             // Item 2 + 1: the first question, in the system language, with it pre-selected.
             yield return WaitFor(() => StepOf(entry) == "Speak", 25f, "onboarding reaches 'You speak'");
             yield return 0.5f;
-            CheckSpeakStep(entry, strings, system);
+            yield return CheckSpeakStep(entry, strings, system);
             Shot("1_speak_" + system);
+            var more = Get<SpatialButton>(entry, "m_moreButton");
+            yield return 0.6f;
+            Click(more);
+            yield return 0.2f;
+            Shot("1_speak_open_" + system);
+            yield return 0.6f;
+            Click(more);
+            yield return 0.2f;
 
             // The other system language too, by re-asking the question.
             string other = system == "zh" ? "en" : "zh";
             LearnerSettings.SystemLanguageOverride = other;
             Call(entry, "ShowLanguageWindow");
             yield return 0.3f;
-            CheckSpeakStep(entry, strings, other);
+            yield return CheckSpeakStep(entry, strings, other);
             Shot("1_speak_" + other);
             LearnerSettings.SystemLanguageOverride = null;
             Call(entry, "ShowLanguageWindow");
@@ -173,6 +181,8 @@ namespace WordWorld.Editor
             yield return 0.5f;
             Check(StepOf(entry) == "Learn", "tapping English goes to 'Learn'");
             var esButton = Button(entry, "m_languageButtons", "es");
+            Check(!Get<SpatialButton>(entry, "m_moreButton").gameObject.activeSelf && Mathf.Abs(esButton.Size.x - 0.34f) < 1e-4f
+                && Mathf.Abs(esButton.transform.localPosition.x) < 1e-4f, "Learn step: no arrow, options back to full width");
             Check(TextOf(esButton.Text) == "Spanish", $"Learn step names languages in English only: '{TextOf(esButton.Text)}'");
             CheckNoCjk(Get<GameObject>(entry, "m_languageWindow"), "Learn step");
             Shot("2_learn");
@@ -232,7 +242,17 @@ namespace WordWorld.Editor
             home.EnterMode(HomeMenu.Mode.Explore);
             yield return 0.5f;
 
-            // Item 5: a two-line sentence label with its meaning under it.
+            // Item 5: a two-line sentence label with its meaning under it. The editor has no
+            // recognition, so its notice may have opened by now; dismiss it as a learner would, or
+            // the label would rightly hide behind it.
+            var notice = Find<RecognitionNotice>();
+            typeof(RecognitionNotice).GetField("m_shownThisSession", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(notice, true);
+            var noticeCard = Get<GameObject>(notice, "m_card");
+            if (noticeCard != null && noticeCard.activeSelf)
+            {
+                Click(Get<SpatialButton>(notice, "m_okButton"));
+                yield return 0.5f;
+            }
             settings.SetReadingLevel(3);
             settings.SetShowMeaning(true);
             var tracking = Find<TrackingManager>();
@@ -253,7 +273,7 @@ namespace WordWorld.Editor
                 view.OnPointerEnter(null);
                 yield return 0.2f;
                 Check(ring != null && ColourOf(ring) == theme.Accent && SizeOf(ring).x > SizeOf(card).x + 0.008f,
-                    $"hovered label shows an accent ring ({SizeOf(card).x * 100f:F1} cm card, {SizeOf(ring).x * 100f:F1} cm ring)");
+                    $"hovered label shows an accent ring ({SizeOf(card).x * 100f:F1} cm card, {SizeOf(ring).x * 100f:F1} cm ring, colour {ColourOf(ring)}, opacity {Raw(view, "m_opacity")})");
                 Shot("5_label_hover", view.transform.position, 0.45f);
                 view.OnPointerExit(null);
                 yield return 0.2f;
@@ -318,6 +338,14 @@ namespace WordWorld.Editor
             Shot("7_dock_after", Head.position + new Vector3(0.2f, -0.1f, 0.8f), 0.9f);
             Check(FacingError(dock.Dock) < 3f, $"dock faces the eyes ({FacingError(dock.Dock):F1} deg off)");
 
+            // Placed, it stays put: looking well away must not snap it back into view (Nov 29 review).
+            Vector3 placed = dock.Dock.position;
+            HeadPose.EditorOverride = new Pose(Head.position, Head.rotation * Quaternion.Euler(0f, -90f, 0f));
+            yield return 1.5f;
+            Check((dock.Dock.position - placed).magnitude < 0.01f, $"placed dock stays when the learner looks away (moved {(dock.Dock.position - placed).magnitude:F3} m)");
+            HeadPose.EditorOverride = Head;
+            yield return 0.5f;
+
             // Step to the side: the dock turns to keep facing the learner.
             HeadPose.EditorOverride = new Pose(Head.position + new Vector3(-0.6f, 0f, 0f), Head.rotation);
             yield return 1.5f;
@@ -340,11 +368,31 @@ namespace WordWorld.Editor
             HeadPose.EditorOverride = Head;
         }
 
-        private static void CheckSpeakStep(EntryFlow entry, WordWorld.Data.UiStrings strings, string system)
+        private static IEnumerator CheckSpeakStep(EntryFlow entry, WordWorld.Data.UiStrings strings, string system)
         {
             string ui = system;
             var title = Get<SpatialAdapterNativeText>(entry, "m_languageTitle");
             Check(TextOf(title) == strings.Get("onboarding.speak_title", ui), $"[{system}] question asked in the system language: '{TextOf(title)}'");
+            // A dropdown: closed, only the system language and the arrow show.
+            var more = Get<SpatialButton>(entry, "m_moreButton");
+            var mine = Button(entry, "m_languageButtons", system);
+            var otherButton = Button(entry, "m_languageButtons", system == "zh" ? "en" : "zh");
+            Check(mine.gameObject.activeSelf && !otherButton.gameObject.activeSelf && more.gameObject.activeSelf,
+                $"[{system}] dropdown starts closed: only the system language and the arrow show");
+            Check(Mathf.Abs(more.transform.localPosition.y - mine.transform.localPosition.y) < 1e-4f &&
+                  more.transform.localPosition.x - more.Size.x * 0.5f > mine.transform.localPosition.x + mine.Size.x * 0.5f,
+                $"[{system}] the arrow sits beside the language without touching it");
+            // Hovered, the option grows 1.08x plus a 6 mm ring; it must still miss the arrow and stay on the card.
+            float hoveredRight = mine.transform.localPosition.x + (mine.Size.x * 0.5f + 0.006f) * 1.08f;
+            float arrowLeft = more.transform.localPosition.x - more.Size.x * 0.5f;
+            float cardHalf = 0.26f;
+            Check(hoveredRight < arrowLeft && more.transform.localPosition.x + (more.Size.x * 0.5f + 0.006f) * 1.08f < cardHalf
+                  && mine.transform.localPosition.x - (mine.Size.x * 0.5f + 0.006f) * 1.08f > -cardHalf,
+                $"[{system}] hovered option clears the arrow ({arrowLeft - hoveredRight:F3} m) and both fit the card");
+            Check(TextOf(more.Text) == "\u25BC", $"[{system}] closed arrow points down: '{TextOf(more.Text)}'");
+            Click(more);
+            Check(otherButton.gameObject.activeSelf && otherButton.transform.localPosition.y < mine.transform.localPosition.y
+                && TextOf(more.Text) == "\u25B2", $"[{system}] the arrow opens the list, system language still on top");
             foreach (string code in new[] { "en", "zh" })
             {
                 var button = Button(entry, "m_languageButtons", code);
@@ -352,10 +400,10 @@ namespace WordWorld.Editor
                 string expected = code == system ? string.Format(strings.Get("onboarding.system_option", ui), name) : name;
                 Check(TextOf(button.Text) == expected, $"[{system}] '{code}' button reads '{TextOf(button.Text)}' (want '{expected}')");
             }
-            var mine = Button(entry, "m_languageButtons", system);
-            var otherButton = Button(entry, "m_languageButtons", system == "zh" ? "en" : "zh");
-            Check(mine.transform.localPosition.y > otherButton.transform.localPosition.y,
-                $"[{system}] system language is the top option");
+            yield return 0.6f; // two taps on one button need a moment between them (ClickGate)
+            Click(more);
+            Check(!otherButton.gameObject.activeSelf && mine.gameObject.activeSelf, $"[{system}] the arrow closes the list again");
+            yield return 0.2f; // let the editor's text mock redraw the arrow before a screenshot
             string speak = Get<string>(entry, "m_speak");
             Check(speak == system, $"[{system}] system language pre-selected (m_speak={speak})");
             GameObject languageWindow = Get<GameObject>(entry, "m_languageWindow");

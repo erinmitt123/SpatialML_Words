@@ -13,7 +13,7 @@ namespace WordWorld.UI
     /// as the privacy indicator), pauses on tap, and says so when nothing has been seen for 20 s.
     /// Like the scanning hint it is a status line, not a window, so it re-centres in one step once
     /// the learner has looked well away from it. Move lets the learner put it somewhere else: it
-    /// follows the head until tapped, and keeps that spot (relative to the way they face) from then on.
+    /// follows the head until tapped, then stays at that spot in the room (no more re-centring).
     /// </summary>
     [AddComponentMenu("Word World/Status Chip")]
     public sealed class StatusChip : MonoBehaviour
@@ -77,8 +77,18 @@ namespace WordWorld.UI
         // Where the learner put it last time. In Start, once LearnerSettings has loaded its file.
         private void Start()
         {
-            if (m_settings.TryGetDockOffset(out Vector3 saved)) m_offsetFromHead = saved;
+            if (m_settings.TryGetDockOffset(out Vector3 saved))
+            {
+                m_offsetFromHead = saved;
+                m_pinned = true;
+            }
         }
+
+        // Once the learner has placed the dock it stays in that spot in the room (Nov 29 review: it
+        // snapped back into view after being moved). It only comes back if they walk well away
+        // from it, so it can never be lost (it holds Home, the one way back to the menu).
+        private bool m_pinned;
+        private const float PinnedComeBackDistance = 2.5f;
 
         private void Update()
         {
@@ -145,6 +155,7 @@ namespace WordWorld.UI
             // Settle on the saved spot as seen from the original facing, not from where the head
             // points now (it is turned toward the dock, which would push it further aside).
             m_chip.transform.SetPositionAndRotation(head.position + m_moveReference * m_offsetFromHead, m_moveReference);
+            m_pinned = true;
             m_nextAvoidCheck = 0f;
             Debug.Log($"[WordWorld.Status] dock placed at {m_offsetFromHead}");
         }
@@ -228,7 +239,13 @@ namespace WordWorld.UI
 
         private void KeepInView()
         {
-            WindowPlacement.KeepInView(m_chip.transform, m_offsetFromHead, m_recentreDegrees);
+            if (!m_pinned) WindowPlacement.KeepInView(m_chip.transform, m_offsetFromHead, m_recentreDegrees);
+            else if (HeadPose.TryGet(out Pose head))
+            {
+                Vector3 away = m_chip.transform.position - head.position;
+                away.y = 0f;
+                if (away.magnitude > PinnedComeBackDistance) Place();
+            }
             AvoidPanels();
         }
 
