@@ -69,17 +69,31 @@ namespace WordWorld.UI
         /// <summary>Below this share of its authored size, a shrunk label is logged as too long.</summary>
         public const float MinShrink = 0.7f;
 
+        /// <summary>Default padding per side for text placed on a panel (the panel adds its own margin).</summary>
+        public static readonly Vector2 PanelPadding = new Vector2(0.008f, 0.004f);
+
+        /// <summary>
+        /// Padding per side for text that is its own visible shape (buttons, pills): grows with the
+        /// shape's height, about a quarter of it at the sides and a sixth top and bottom, so text
+        /// never runs to the edge (Nov 23 review: text on cards needed space on all sides).
+        /// </summary>
+        public static Vector2 ShapePadding(Vector2 box) =>
+            new Vector2(Mathf.Max(0.009f, box.y * 0.26f), Mathf.Max(0.005f, box.y * 0.17f));
+
         /// <summary>
         /// The largest size up to <paramref name="points"/> at which <paramref name="value"/> fits inside
         /// <paramref name="box"/> with 8 mm side and 4 mm top/bottom padding. Widths are estimates, so
         /// a 10% margin covers wide glyphs.
         /// </summary>
-        public static float FitPoints(string value, float points, Vector2 box)
+        public static float FitPoints(string value, float points, Vector2 box) => FitPoints(value, points, box, PanelPadding);
+
+        /// <summary>As FitPoints, with <paramref name="padding"/> on each side instead of the default.</summary>
+        public static float FitPoints(string value, float points, Vector2 box, Vector2 padding)
         {
             float ems = WidestLineEms(value, out int lines) * 1.05f;
             if (ems <= 0f) return points;
-            float byWidth = (box.x - 0.016f) / (ems * MetresPerPoint);
-            float byHeight = (box.y - 0.008f) / (lines * 1.3f * MetresPerPoint);
+            float byWidth = (box.x - 2f * padding.x) / (ems * MetresPerPoint);
+            float byHeight = (box.y - 2f * padding.y) / (lines * 1.3f * MetresPerPoint);
             return Mathf.Max(1f, Mathf.Min(points, byWidth, byHeight));
         }
 
@@ -89,16 +103,20 @@ namespace WordWorld.UI
         /// and picks the largest size up to <paramref name="points"/> at which the lines fit
         /// <paramref name="box"/>. Breaks go at spaces, or between any two CJK characters.
         /// </summary>
-        public static string Wrap(string value, float points, Vector2 box, out float fitted)
+        public static string Wrap(string value, float points, Vector2 box, out float fitted) =>
+            Wrap(value, points, box, PanelPadding, out fitted);
+
+        /// <summary>As Wrap, with <paramref name="padding"/> on each side instead of the default.</summary>
+        public static string Wrap(string value, float points, Vector2 box, Vector2 padding, out float fitted)
         {
             fitted = points;
             if (string.IsNullOrEmpty(value) || box.x <= 0f || box.y <= 0f) return value ?? "";
             for (float p = points; p >= 1f; p = p > 12f ? p * 0.95f : p - 1f)
             {
-                float width = (box.x - 0.016f) / (p * MetresPerPoint * 1.05f);
+                float width = (box.x - 2f * padding.x) / (p * MetresPerPoint * 1.05f);
                 string wrapped = WrapToEms(value, width);
                 WidestLineEms(wrapped, out int lines);
-                if (lines * 1.3f * p * MetresPerPoint <= box.y - 0.008f && WidestLineEms(wrapped, out _) <= width)
+                if (lines * 1.3f * p * MetresPerPoint <= box.y - 2f * padding.y && WidestLineEms(wrapped, out _) <= width)
                 {
                     fitted = p;
                     return wrapped;
@@ -152,12 +170,16 @@ namespace WordWorld.UI
         private static bool IsClosingPunctuation(char c) =>
             c == '，' || c == '。' || c == '、' || c == '：' || c == '；' || c == '！' || c == '？' || c == '）' || c == '」' || c == '”';
 
-        /// <summary>Sizes the background to the text plus 8 mm side padding; keeps the collider in step.</summary>
+        /// <summary>
+        /// Sizes the background to the text plus half an em at the sides and a quarter above and below
+        /// (at least 8 x 5 mm); keeps the collider in step.
+        /// </summary>
         public static void FitBackground(SpatialAdapterNativeText text, string value, int points, float minHeight)
         {
             float em = points * MetresPerPoint;
-            float width = WidestLineEms(value, out int lines) * em + 0.016f;
-            var size = new Vector2(Mathf.Max(width, 0.04f), Mathf.Max(minHeight, lines * em * 1.3f + 0.01f));
+            float padX = Mathf.Max(0.008f, em * 0.5f), padY = Mathf.Max(0.005f, em * 0.25f);
+            float width = WidestLineEms(value, out int lines) * em + 2f * padX;
+            var size = new Vector2(Mathf.Max(width, 0.04f), Mathf.Max(minHeight, lines * em * 1.3f + 2f * padY));
             text.BackgroundSize = size;
             var box = text.GetComponent<BoxCollider>();
             if (box != null) box.size = new Vector3(size.x, size.y, box.size.z);

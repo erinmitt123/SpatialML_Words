@@ -2,6 +2,9 @@ using ByteDance.PICO.SpatialAdapter.Component;
 using ByteDance.PICO.XR;
 using UnityEngine;
 using UnityEngine.EventSystems;
+#if UNITY_ANDROID && !UNITY_EDITOR && PICO_MS_SDK
+using ByteDance.PICO.Spatial.Stage;
+#endif
 
 namespace WordWorld.Spatial
 {
@@ -12,6 +15,10 @@ namespace WordWorld.Spatial
     /// follows the hand's aim pose, lights up whatever it points at (the same hover a gaze or
     /// controller gives) and taps it on an index pinch. Poke and gaze-pinch keep working; ClickGate
     /// stops one pinch counting twice and keeps a gaze-pinch from tapping something the ray is not on.
+    ///
+    /// Hand data comes from the spatial runtime (StagePlatform). The PXR_Plugin hand calls this used
+    /// at first live in PxrPlatform, which a spatial app never loads: on Swan every call threw
+    /// DllNotFoundException, every frame, and no ray was ever drawn (Nov 24 log).
     /// </summary>
     [AddComponentMenu("Word World/Finger Ray")]
     public sealed class FingerRay : MonoBehaviour
@@ -49,18 +56,33 @@ namespace WordWorld.Spatial
         private sealed class HandState
         {
             public readonly HandType Hand;
-            public HandAimState Aim;
-            public HandJointLocations Joints;
             public GameObject Target;
             public bool Pinching;
             public PointerEventData Pointer;
+            // Smoothed aim, so the ray does not shake with every tremor of the hand.
+            public Vector3 Direction;
+            public bool HasDirection;
+#if UNITY_ANDROID && !UNITY_EDITOR && PICO_MS_SDK
+            public HandJointResult Joints = new HandJointResult { jointLocations = new Pose[26] };
+            public HandPinchState Pinch;
+#endif
 
-            public HandState(HandType hand)
-            {
-                Hand = hand;
-                Joints = new HandJointLocations { jointLocations = new HandJointLocation[(int)HandJoint.JointMax] };
-            }
+            public HandState(HandType hand) => Hand = hand;
         }
+
+        // Pinch with hysteresis: a pinch starts above PinchOn and ends below PinchOff, so a hand
+        // resting half-closed does not tap over and over.
+        private const float PinchOn = 0.85f;
+        private const float PinchOff = 0.5f;
+        // The ray points from an estimated shoulder through the index knuckle, as system hand rays
+        // do: far steadier than the fingertip's own direction, which swings with every finger move.
+        private const float ShoulderDrop = 0.15f;
+        private const float ShoulderWidth = 0.14f;
+        private const float AimSmoothing = 18f;
+
+        private bool m_started;
+        private bool m_unavailable;
+        private bool m_loggedHand;
 
         private void Update()
         {
@@ -82,40 +104,89 @@ namespace WordWorld.Spatial
 
         private void UpdateHand(int index, HandState hand)
         {
-            bool aimOk = PXR_Plugin.HandTracking.UPxr_GetHandTrackerAimState(hand.Hand, ref hand.Aim);
-            bool tracked = aimOk && (hand.Aim.aimStatus & HandAimStatus.AimComputed) != 0;
+            bool tracked = ReadHand(hand, out Vector3 tip, out Vector3 knuckle, out float pinch);
             // One line once a session: tells "no hand data in spatial mode" apart from "hidden".
             if (!m_loggedState && (tracked || Time.unscaledTime - m_firstTry > 15f))
             {
                 m_loggedState = true;
-                Debug.Log($"[WordWorld.FingerRay] hand aim {(tracked ? "available" : "not available")} ({hand.Hand}, call {(aimOk ? "ok" : "failed")}, status {hand.Aim.aimStatus})");
+                Debug.Log($"[WordWorld.FingerRay] hand joints {(tracked ? "available" : "not available")} ({hand.Hand})");
             }
             if (!tracked || !HeadPose.TryGet(out Pose head))
             {
                 SetTarget(hand, null);
                 hand.Pinching = false;
+                hand.HasDirection = false;
                 Show(index, false);
                 return;
             }
-
-            Vector3 direction = hand.Aim.aimRayPose.Orientation.ToQuat() * Vector3.forward;
-            Vector3 origin = hand.Aim.aimRayPose.Position.ToVector3();
-            // Start at the index fingertip when joints are known, so the ray comes from the finger.
-            if (PXR_Plugin.HandTracking.UPxr_GetHandTrackerJointLocations(hand.Hand, ref hand.Joints) &&
-                hand.Joints.jointLocations != null && hand.Joints.jointLocations.Length > (int)HandJoint.JointIndexTip)
+            if (!m_loggedHand)
             {
-                HandJointLocation tip = hand.Joints.jointLocations[(int)HandJoint.JointIndexTip];
-                if ((tip.locationStatus & HandLocationStatus.PositionValid) != 0) origin = tip.pose.Position.ToVector3();
+                // Confirms the joints share the head's space: a fingertip should be 0.2-0.8 m away.
+                m_loggedHand = true;
+                Debug.Log($"[WordWorld.FingerRay] {hand.Hand} fingertip {tip} is {Vector3.Distance(tip, head.position):F2} m from the head {head.position}");
             }
+
+            Vector3 right = Vector3.ProjectOnPlane(head.rotation * Vector3.right, Vector3.up).normalized;
+            Vector3 shoulder = head.position + Vector3.down * ShoulderDrop +
+                right * (hand.Hand == HandType.HandLeft ? -ShoulderWidth : ShoulderWidth);
+            Vector3 aim = knuckle - shoulder;
+            if (aim.sqrMagnitude < 1e-4f) aim = head.rotation * Vector3.forward;
+            aim.Normalize();
+            hand.Direction = hand.HasDirection
+                ? Vector3.Slerp(hand.Direction, aim, 1f - Mathf.Exp(-AimSmoothing * Time.unscaledDeltaTime))
+                : aim;
+            hand.HasDirection = true;
+            Vector3 direction = hand.Direction;
+            Vector3 origin = tip;
 
             GameObject target = Cast(origin, direction, out float distance);
             SetTarget(hand, target, origin, direction, distance);
 
-            bool pinching = (hand.Aim.aimStatus & HandAimStatus.AimIndexPinching) != 0;
+            bool pinching = hand.Pinching ? pinch > PinchOff : pinch > PinchOn;
             if (pinching && !hand.Pinching && target != null) Click(hand, target, origin + direction * distance);
             hand.Pinching = pinching;
 
             Draw(index, head, origin, direction, target != null ? distance : m_idleLength, target != null);
+        }
+
+        // Index fingertip and knuckle, and how pinched the hand is (0 open .. 1 pinched).
+        private bool ReadHand(HandState hand, out Vector3 tip, out Vector3 knuckle, out float pinch)
+        {
+            tip = knuckle = default;
+            pinch = 0f;
+            if (m_unavailable) return false;
+#if UNITY_ANDROID && !UNITY_EDITOR && PICO_MS_SDK
+            try
+            {
+                if (!m_started)
+                {
+                    m_started = true;
+                    bool started = SpatialNativeApi.Pmp_StartHandTracking();
+                    Debug.Log($"[WordWorld.FingerRay] spatial hand tracking start {started}, supported {SpatialNativeApi.Pmp_GetHandTrackingSupported()}, state {SpatialNativeApi.Pmp_GetHandTrackingState()}");
+                }
+                SpatialNativeApi.Pmp_GetHandHandJointResult((int)hand.Hand, ref hand.Joints);
+                Pose[] joints = hand.Joints.jointLocations;
+                if (hand.Joints.isActive != 1 || joints == null || joints.Length <= (int)HandJoint.JointIndexTip) return false;
+                tip = joints[(int)HandJoint.JointIndexTip].position;
+                knuckle = joints[(int)HandJoint.JointIndexProximal].position;
+                // Thumb to index distance: 3.5 cm apart reads as open, 1.5 cm as pinched. The
+                // runtime's own pinch strength is used too when it reports one.
+                float gap = Vector3.Distance(tip, joints[(int)HandJoint.JointThumbTip].position);
+                pinch = Mathf.Clamp01((0.035f - gap) / 0.02f);
+                SpatialNativeApi.Pmp_GetHandTrackerPinchState((int)hand.Hand, ref hand.Pinch);
+                if (hand.Pinch.isActive == 1) pinch = Mathf.Max(pinch, hand.Pinch.pinchStrengthIndex);
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                // Never throw every frame: report once and stop asking.
+                m_unavailable = true;
+                Debug.LogWarning($"[WordWorld.FingerRay] spatial hand tracking unavailable, no finger ray: {e.GetType().Name}: {e.Message}");
+                return false;
+            }
+#else
+            return false;
+#endif
         }
 
         // The nearest thing a pointer could tap. Room mesh and the rays' own plates are skipped.
@@ -182,7 +253,8 @@ namespace WordWorld.Spatial
                 Vector3 end = origin + direction * length;
                 dot.transform.SetPositionAndRotation(end - direction * 0.004f, Quaternion.LookRotation(end - head.position));
                 dot.BackgroundColor = color;
-                if (dot.gameObject.activeSelf != onTarget) dot.gameObject.SetActive(onTarget);
+                // Always shown, like a system hand ray's cursor: it shows where a pinch would land.
+                if (!dot.gameObject.activeSelf) dot.gameObject.SetActive(true);
             }
         }
 

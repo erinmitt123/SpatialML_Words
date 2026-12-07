@@ -26,8 +26,12 @@ namespace WordWorld.UI
         [SerializeField] private Color m_background = Color.white;
         [Tooltip("Colour the background leans toward while the button is looked at or pointed at.")]
         [SerializeField] private Color m_hoverTint = new Color32(0x1E, 0x6E, 0x58, 0xFF);
-        [Range(0f, 1f)] [SerializeField] private float m_hoverAmount = 0.28f;
-        [SerializeField] private float m_hoverScale = 1.06f;
+        // A 28% tint and 6% growth were too faint to tell where the gaze was (Nov 19 review), so
+        // the tint is stronger and a solid ring in the tint colour appears around the button.
+        [Range(0f, 1f)] [SerializeField] private float m_hoverAmount = 0.4f;
+        [SerializeField] private float m_hoverScale = 1.08f;
+        [Tooltip("A slightly larger, empty native text just behind the button; its background is the hover ring.")]
+        [SerializeField] private SpatialAdapterNativeText m_ring;
 
         private bool m_warnedSmall;
         private bool m_hovered;
@@ -71,7 +75,7 @@ namespace WordWorld.UI
         }
 
         public void Bind(string value, SpatialAdapterNativeText text, float points, Vector2 size,
-            Color background, Color hoverTint)
+            Color background, Color hoverTint, SpatialAdapterNativeText ring = null)
         {
             m_value = value;
             m_text = text;
@@ -79,9 +83,36 @@ namespace WordWorld.UI
             m_size = size;
             m_background = background;
             m_hoverTint = hoverTint;
+            m_ring = ring;
         }
 
-        private void Awake() => m_restScale = transform.localScale;
+        /// <summary>True while looked at or pointed at.</summary>
+        public bool Hovered => m_hovered;
+
+        /// <summary>Background size in metres.</summary>
+        public Vector2 Size => m_size;
+
+        // The hover ring is 6 mm wider than the button on every side (scene builder).
+        private const float RingMargin = 0.012f;
+
+        /// <summary>
+        /// Changes the button's size: background, hover ring and tap area. Call SetLabel afterwards
+        /// so the label is fitted to the new size.
+        /// </summary>
+        public void Resize(Vector2 size)
+        {
+            if (m_size == size) return;
+            m_size = size;
+            if (m_text != null) m_text.BackgroundSize = size;
+            if (m_ring != null) m_ring.BackgroundSize = size + new Vector2(RingMargin, RingMargin);
+            if (TryGetComponent(out BoxCollider box)) box.size = new Vector3(size.x, size.y, box.size.z);
+        }
+
+        private void Awake()
+        {
+            m_restScale = transform.localScale;
+            if (m_ring != null) m_ring.BackgroundColor = Color.clear;
+        }
 
         // A window closing under the gaze sends no exit event, so it must not reopen still lit.
         private void OnDisable() => SetHovered(false);
@@ -116,6 +147,7 @@ namespace WordWorld.UI
             if (m_hovered == hovered) return;
             m_hovered = hovered;
             if (m_text != null) m_text.BackgroundColor = hovered ? HoverColor() : m_background;
+            if (m_ring != null) m_ring.BackgroundColor = hovered ? m_hoverTint : Color.clear;
             transform.localScale = hovered ? m_restScale * m_hoverScale : m_restScale;
         }
 
@@ -140,8 +172,9 @@ namespace WordWorld.UI
                 m_text.Text = value;
                 return;
             }
-            // Wraps onto a second line when the button is tall enough, otherwise shrinks.
-            m_text.Text = TextFit.Wrap(value, m_points, m_size, out float points);
+            // Wraps onto a second line when the button is tall enough, otherwise shrinks, always
+            // keeping clear space on every side of the text.
+            m_text.Text = TextFit.Wrap(value, m_points, m_size, TextFit.ShapePadding(m_size), out float points);
             m_text.TextSize = TextFit.ToNative(points);
             m_text.BackgroundSize = m_size;
             if (points < m_points * TextFit.MinShrink && !m_warnedSmall)
